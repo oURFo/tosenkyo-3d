@@ -112,7 +112,7 @@ const roles=[
 [1,'散落','蝶與扇分開倒地'],
 [0,'空扇','未擊落蝶'],
 [-5,'撞枕','低投撞中木枕，蝶未落']]
-$('#help').onclick=()=>show('銘定表','<p>按住扇面快速上滑。握中央直投，握右角往左上滑，握左角往右上滑。握點越靠外，向握點側回彎越強。</p><p><strong>技巧加分（自訂）</strong><br>斜滑回彎擊落蝶，半弧「月鉤」+6，整圈「燕返」+15，外角大迴旋「風神」+25，取最高一項。迴旋正中另加 10 分。連續擊落從第二投起逐次加 2 分，最多加 10 分。</p><p>選編自<a target="_blank" href="https://tosenkyo.com/meitei/">日本投扇興連盟</a>，部分名稱與落位已簡化。木台稱為「枕」。</p>'+roles.map(([v,k,h])=>'<article><strong>'+v+'</strong><span>'+k+'</span>'+h+'</article>').join(''),'返回')
+$('#help').onclick=()=>show('銘定表','<p>遊戲區任意處上滑即可投出，短滑後放開也可以。速度只影響力道。從扇外或扇面中央起手可直投，握右角往左上滑，握左角往右上滑。握點越靠外，向握點側回彎越強。</p><p><strong>技巧加分（自訂）</strong><br>斜滑回彎擊落蝶，半弧「月鉤」+6，整圈「燕返」+15，外角大迴旋「風神」+25，取最高一項。迴旋正中另加 10 分。連續擊落從第二投起逐次加 2 分，最多加 10 分。</p><p>選編自<a target="_blank" href="https://tosenkyo.com/meitei/">日本投扇興連盟</a>，部分名稱與落位已簡化。木台稱為「枕」。</p>'+roles.map(([v,k,h])=>'<article><strong>'+v+'</strong><span>'+k+'</span>'+h+'</article>').join(''),'返回')
 function resize(){
 W=innerWidth;H=innerHeight;X=W/2;Y=H*.46;S=Math.min(H/800,W/360);F=H*.85
 let d=Math.min(devicePixelRatio,2)
@@ -146,21 +146,26 @@ return null}
 board.onpointerdown=e=>{
 if(modal.open||e.button!==0||e.isPrimary===false)return
 if(phase==='done'){reset();return}
-if(phase==='result'){next();return}
+if(phase==='result'){next();if(phase!=='ready')return}
 if(phase!=='ready')return
-let g=gripAt(e.clientX,e.clientY)
-if(g===null){foot.textContent='請從紅扇或扇柄上起手';return}
+let g=gripAt(e.clientX,e.clientY)??0
+motion=null
 grip=g;board.setPointerCapture(e.pointerId);start=e;phase='drag'
 foot.textContent=Math.abs(g)<.25?'中央握扇　·　直投':(g<0?'左':'右')+(Math.abs(g)>.73?'角':'側')+'握扇　·　迴旋'}
-function swipe(e){
+let motion=null
+function swipe(e,release=false){
 if(phase!=='drag'||e.pointerId!==start.pointerId)return
-const length=92*S, rise=start.clientY-e.clientY
-if(rise<length)return
-// Interpolate the crossing so sparse pointer events don't inflate the throw.
-const duration=(e.timeStamp-start.timeStamp)*length/rise
-if(duration>235){ready();foot.textContent='滑得太慢，請重新快速上滑';return}
+const scale=Math.max(.65,Math.min(1.2,S))
+const rise=start.clientY-e.clientY
+if(rise<3*scale){motion=null;return}
+if(!motion)motion=e
+if(rise<(release?14:38)*scale)return
 const slope=(e.clientX-start.clientX)/rise
-power=Math.min(1.65,Math.sqrt(105/Math.max(1,duration)))
+// Measure movement only. A single batched event has no reliable velocity.
+const delta=e.timeStamp-motion.timeStamp
+const distance=motion.clientY-e.clientY
+const speed=delta>0&&distance>3*scale?distance/(delta*scale):Math.max(.48,Math.min(1.85,rise/(scale*Math.max(12,e.timeStamp-start.timeStamp))))
+power=Math.min(1.5,.59+.41*Math.sqrt(speed/.9))
 // Off-centre launch torque grows with inward flick and speed.
 spin=grip*Math.min(1.35,.76+Math.max(-.25,-Math.sign(grip)*slope)*.85)*Math.sqrt(power)
 aim=Math.max(-1.85,Math.min(1.85,2.4*slope+.94*spin))
@@ -170,7 +175,7 @@ phase='fly';foot.textContent='投扇中…'}
 board.onpointermove=swipe
 function cancelSwipe(e){if(phase==='drag'&&e.pointerId===start.pointerId)ready()}
 board.onpointercancel=board.onlostpointercapture=cancelSwipe
-board.onpointerup=e=>{swipe(e);cancelSwipe(e)}
+board.onpointerup=e=>{swipe(e,true);cancelSwipe(e)}
 function styleScore(){
 const turn=Math.abs(spin),hook=result>0&&turn>=.33&&spin*(aim-.94*spin)<-.055
 const extra=hook?(turn>=.94?25:turn>=.65?15:6):0
@@ -189,7 +194,7 @@ if(bull)parts.push('穿心 +10')
 if(chain)parts.push(streak+' 連擊 +'+chain)
 msg.className=points>=35?'gold':''
 msg.hidden=false;msg.innerHTML='<span class="seal">'+rank+'</span><b>'+(points>0?'+':'')+points+'</b> 分<div>'+parts.join(' ◆ ')+'</div><em>'+row[2]+'</em>'
-if(result<=0)msg.innerHTML+='<div>'+(Math.abs(aim)>.59?(aim>0?'偏右':'偏左'):power>1.28?'滑得太快':'再滑快一些')+'</div>'
+if(result<=0)msg.innerHTML+='<div>'+(Math.abs(aim)>.59?(aim>0?'偏右':'偏左'):power>1.28?'飛過蝶靶':'落點偏近')+'</div>'
 burst=performance.now()
 foot.textContent=n===10?'點擊查看總成績':'點擊畫面，開始下一投'}
 function next(){
