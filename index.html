@@ -9,7 +9,18 @@ canvas{position:absolute;inset:0}#hud{pointer-events:none}dialog{width:min(520px
 @keyframes pop{from{opacity:0;transform:translateX(-50%) scale(1.4)}}
 @media(max-width:660px){#msg{top:99px;font-size:12px;padding:6px 10px}}
 @media(max-height:520px){#msg{top:60px;font-size:11px;padding:3px 8px}#msg b{font-size:20px}}
+
+dialog:has(table){width:min(660px,97vw);padding:16px;max-height:94dvh;overflow:auto}
+.stats{text-align:center;font-size:14px;margin:4px 0 12px}
+.stats b,tbody td:last-child{color:#a2321d;font-weight:bold}
+table{width:100%;border-collapse:collapse;text-align:center;font:14px/1.4 "Microsoft JhengHei",sans-serif;font-variant-numeric:tabular-nums}
+th,td{padding:7px 3px;border-bottom:1px solid #d9bc8b}
+thead{background:#53291e;color:#fff1ca}
+tbody tr:nth-child(even){background:#f7e8c9}
+td span{font-weight:bold;white-space:nowrap}
+tfoot{background:#e9c98d;font-weight:bold}
+@media(max-width:550px){dialog:has(table){padding:10px 4px}table,.stats{font-size:12px}td,th{padding:6px 1px}td span{display:block}th:first-child{width:10%}th:nth-child(2){width:32%}th:nth-child(3){width:22%}th:nth-child(n+4){width:18%}}
 </style>
 <canvas></canvas><canvas id="world"></canvas><canvas id="hud"></canvas><header><h1>投扇興<small>立體</small></h1><section> <span>第<b id="turn">1</b> / 10 投</span><i></i><span>得分<b id="score">0</b></span><i></i><span>最佳<b id="best">0</b></span></section><nav><button id="help">銘定表</button> <button id="reset" aria-label="重新開始">↻</button></nav></header>
 <div id="msg" hidden></div><footer>↑　任意處上滑投扇　｜　握角斜滑迴旋</footer><dialog><h2></h2><div></div><button>繼續</button></dialog>
-<script src="three.js"></script><script src="rapier.js"></script><script src="physics.js?v=2"></script><script src="game.js?v=rigid2"></script></html>
+<script src="three.js"></script><script src="rapier.js"></script><script src="physics.js?v=2"></script><script src="game.js?v=results1"></script></html>

@@ -172,14 +172,28 @@ const extra=hook?(turn>=1?25:turn>=.65?15:turn>=.3?6:0):0
 const bull=extra&&Math.abs(sim.hitX)<.08?10:0
 const chain=result>0?Math.min(10,streak*2):0
 return {extra,bull,chain,points:result+extra+bull+chain}}
+const tricks={6:'月鉤',15:'燕返',25:'風神'}
+function scorecard(){
+ const sum=k=>historyScores.reduce((acc,r)=>acc+r[k],0)
+ const highest=Math.max(...historyScores.map(r=>r.points))
+ const rows=historyScores.map((r,i)=>{
+   const skills=[]
+   if(r.extra)skills.push(tricks[r.extra]+' +'+r.extra)
+   if(r.bull)skills.push('穿心 +'+r.bull)
+   return '<tr><th scope="row">'+(i+1)+'</th><td>'+r.name+' <span>'+r.base+'</span></td><td>'+ (skills.join('<br>')||'—') +'</td><td>'+(r.chain?'+'+r.chain:'—')+'</td><td>'+r.points+'</td></tr>'
+ }).join('')
+ return '<div class="stats"><b>'+total+'</b> 分　最長 '+peak+' 連擊　最高單投 '+highest+' 分</div>'+
+ '<table aria-label="十投得分明細"><thead><tr><th>投次</th><th>落位與分數</th><th>技巧加分</th><th>連勝加分</th><th>單投總分</th></tr></thead><tbody>'+rows+
+ '</tbody><tfoot><tr><th>合計</th><td>'+sum('base')+'</td><td>'+(sum('extra')+sum('bull'))+'</td><td>'+sum('chain')+'</td><td>'+total+'</td></tr></tfoot></table>'
+}
 function finish(){
 const {extra,bull,chain,points}=styleScore()
 streak=result>0?streak+1:0;peak=Math.max(peak,streak)
-phase='result';total+=points;historyScores.push(points);$('#score').textContent=total
+phase='result';total+=points;historyScores.push({name:row[1],base:result,extra,bull,chain,points,streak});$('#score').textContent=total
 if(total>best){best=total;$('#best').textContent=best;try{localStorage.tosRigidBest=best}catch{}}
 const rank=points>=60?'神技':points>=35?'極':points>=15?'雅':points>0?'巧':'惜'
 const parts=[row[1]+' '+result]
-if(extra)parts.push(({6:'月鉤',15:'燕返',25:'風神'})[extra]+' +'+extra)
+if(extra)parts.push(tricks[extra]+' +'+extra)
 if(bull)parts.push('穿心 +10')
 if(chain)parts.push(streak+' 連擊 +'+chain)
 msg.className=points>=35?'gold':''
@@ -191,7 +205,7 @@ foot.textContent=n===10?'點擊查看總成績':'點擊畫面，開始下一投'
 function next(){
 if(n<10){n++;ready();return}
 phase='done';foot.textContent='點擊畫面再玩一局'
-show('十投終局','<center><b>'+total+'</b> 分<p>最長 '+peak+' 連擊　最高單投 '+Math.max(...historyScores)+' 分</p>'+historyScores.join(' · ')+'</center>','再玩一局',reset)}
+show('十投結算',scorecard(),'再玩一局',reset);modal.scrollTop=0}
 const mix=(a,b,t)=>a+(b-a)*t,clamp=x=>Math.max(0,Math.min(1,x))
 function pose(t){
 const near=W/H<.72
