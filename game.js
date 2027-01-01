@@ -1,6 +1,6 @@
 const $=s=>document.querySelector(s),canvas=$('canvas'),bg=document.createElement('canvas'),pi=Math.PI,{sin,cos,random}=Math
 let c,W,H,S,X,Y,F,seed,phase='ready',n=1,total=0,best=0,start,dx,dy,power,aim,time,result,offset=0,historyScores=[]
-try{best=+localStorage.tos3curveBest||0}catch{} $('#best').textContent=best
+try{best=+localStorage.tosRigidBest||0}catch{} $('#best').textContent=best
 function rand(){seed=seed*16807%2147483647;return seed/2147483647}
 function rect(x,y,w,h,k){c.fillStyle=k;c.fillRect(x,y,w,h)}
 function oval(x,y,w,h,k,r=0){c.fillStyle=k;c.beginPath();c.ellipse(x,y,w,h,r,0,pi*2);c.fill()}
@@ -57,7 +57,7 @@ const foot=$('footer'),hint=foot.textContent,msg=$('#msg'),modal=$('dialog')
 let action
 function show(title,html,label,fn){$('h2').textContent=title;$('dialog div').innerHTML=html;$('dialog button').textContent=label;action=fn;modal.showModal()}
 $('dialog button').onclick=()=>{modal.close();action?.()}
-function ready(){phase='ready';foot.textContent=hint;msg.hidden=true;$('#turn').textContent=n;canvas.style.cursor='grab'}
+function ready(){clearWorld();phase='ready';foot.textContent=hint;msg.hidden=true;$('#turn').textContent=n;canvas.style.cursor='grab'}
 function reset(){streak=0;peak=0;n=1;total=offset=0;historyScores=[];$('#score').textContent=0;ready()}
 $('#reset').onclick=()=>show('重新開始','<p>要放棄本局分數嗎？點空白處可返回。</p>','重新開始',reset)
 const T=THREE,scene=new T.Scene(),cam=new T.PerspectiveCamera(42,1,.05,50),renderer=new T.WebGLRenderer({canvas:$('#world'),alpha:true,antialias:true})
@@ -112,23 +112,15 @@ const roles=[
 [1,'散落','蝶與扇分開倒地'],
 [0,'空扇','未擊落蝶'],
 [-5,'撞枕','低投撞中木枕，蝶未落']]
-$('#help').onclick=()=>show('銘定表','<p>遊戲區任意處上滑即可投出，短滑後放開也可以。速度只影響力道。從扇外或扇面中央起手可直投，握右角往左上滑，握左角往右上滑。握點越靠外，向握點側回彎越強。</p><p><strong>技巧加分（自訂）</strong><br>斜滑回彎擊落蝶，半弧「月鉤」+6，整圈「燕返」+15，外角大迴旋「風神」+25，取最高一項。迴旋正中另加 10 分。連續擊落從第二投起逐次加 2 分，最多加 10 分。</p><p>選編自<a target="_blank" href="https://tosenkyo.com/meitei/">日本投扇興連盟</a>，部分名稱與落位已簡化。木台稱為「枕」。</p>'+roles.map(([v,k,h])=>'<article><strong>'+v+'</strong><span>'+k+'</span>'+h+'</article>').join(''),'返回')
+$('#help').onclick=()=>show('銘定表','<p>遊戲區任意處上滑即可投出，短滑後放開也可以。速度只影響力道。從扇外或扇面中央起手可直投，握右角往左上滑，握左角往右上滑。握點越靠外，旋轉越強。扇子碰撞後停穩才判定落位。</p><p><strong>技巧加分（自訂）</strong><br>彎曲飛行並擊落蝶，旋轉達 0.3 圈「月鉤」+6，0.65 圈「燕返」+15，1 圈「風神」+25，取最高一項。迴旋正中另加 10 分。連續擊落從第二投起逐次加 2 分，最多加 10 分。</p><p>選編自<a target="_blank" href="https://tosenkyo.com/meitei/">日本投扇興連盟</a>，部分名稱與落位已簡化。木台稱為「枕」。</p>'+roles.map(([v,k,h])=>'<article><strong>'+v+'</strong><span>'+k+'</span>'+h+'</article>').join(''),'返回')
 function resize(){
 W=innerWidth;H=innerHeight;X=W/2;Y=H*.46;S=Math.min(H/800,W/360);F=H*.85
 let d=Math.min(devicePixelRatio,2)
 for(let el of [canvas,$('#hud')]){el.width=W*d;el.height=H*d;c=el.getContext('2d');c.scale(d,d);if(el===canvas)scenery()}
 renderer.setPixelRatio(Math.min(d,1.5));renderer.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix()
 if(phase==='drag')ready()}
-let row,side
-function judge(){
-let a=Math.abs(aim),b=power-1,e=Math.abs(b)
-if(a>.59||b>.28||b<-.45)return 0
-if(b<-.19)return a<.32?-5:0
-if(a<.035&&e<.023)return 50
-if(a<.085&&e<.04)return 40
-if(e<.067)return a<.13?35:a<.29?30:1
-if(b<0)return a<.16?25:a<.34?12:3
-return a<.11?10:a<.22?8:a<.34?5:a<.46?3:1}
+let row,sim=null,gripY=.39,loaded=false,clock=0,debt=0
+function clearWorld(){if(sim){sim.world.free();sim=null}}
 const board=$('#world'),ray=new T.Raycaster()
 let grip=0,spin=0,streak=0,peak=0,trace=[],burst=0
 function gripAt(x,y){
@@ -140,7 +132,7 @@ if(hit.object.geometry===geo && p.y>.09){
 const uv=hit.uv
 if(paper.image.getContext('2d').getImageData(Math.floor(uv.x*1280),Math.floor((1-uv.y)*720),1,1).data[3]<100)continue
 }
-return Math.max(-1,Math.min(1,p.x/.675))
+gripY=p.y;return Math.max(-1,Math.min(1,p.x/.675))
 }
 return null}
 board.onpointerdown=e=>{
@@ -148,7 +140,8 @@ if(modal.open||e.button!==0||e.isPrimary===false)return
 if(phase==='done'){reset();return}
 if(phase==='result'){next();if(phase!=='ready')return}
 if(phase!=='ready')return
-let g=gripAt(e.clientX,e.clientY)??0
+if(!loaded)return
+gripY=.39;let g=gripAt(e.clientX,e.clientY)??0
 motion=null
 grip=g;board.setPointerCapture(e.pointerId);start=e;phase='drag'
 foot.textContent=Math.abs(g)<.25?'中央握扇　·　直投':(g<0?'左':'右')+(Math.abs(g)>.73?'角':'側')+'握扇　·　迴旋'}
@@ -165,28 +158,25 @@ const slope=(e.clientX-start.clientX)/rise
 const delta=e.timeStamp-motion.timeStamp
 const distance=motion.clientY-e.clientY
 const speed=delta>0&&distance>3*scale?distance/(delta*scale):Math.max(.48,Math.min(1.85,rise/(scale*Math.max(12,e.timeStamp-start.timeStamp))))
-power=Math.min(1.5,.59+.41*Math.sqrt(speed/.9))
-// Off-centre launch torque grows with inward flick and speed.
-spin=grip*Math.min(1.35,.76+Math.max(-.25,-Math.sign(grip)*slope)*.85)*Math.sqrt(power)
-aim=Math.max(-1.85,Math.min(1.85,2.4*slope+.94*spin))
-trace=[]
-time=performance.now();result=judge();side=aim<0?-1:1;row=roles.find(r=>r[0]===result)
+sim=new Flight(speed,slope,grip*.675,gripY)
+trace=[];spin=sim.fan.angvel().y/9;result=null
+clock=time=performance.now();debt=0
 phase='fly';foot.textContent='投扇中…'}
 board.onpointermove=swipe
 function cancelSwipe(e){if(phase==='drag'&&e.pointerId===start.pointerId)ready()}
 board.onpointercancel=board.onlostpointercapture=cancelSwipe
 board.onpointerup=e=>{swipe(e,true);cancelSwipe(e)}
 function styleScore(){
-const turn=Math.abs(spin),hook=result>0&&turn>=.33&&spin*(aim-.94*spin)<-.055
-const extra=hook?(turn>=.94?25:turn>=.65?15:6):0
-const bull=hook&&Math.abs(aim)<.055&&Math.abs(power-1)<.06?10:0
+const turn=sim.turn,hook=result>0&&sim.hitX!==null&&sim.bend>.075
+const extra=hook?(turn>=1?25:turn>=.65?15:turn>=.3?6:0):0
+const bull=extra&&Math.abs(sim.hitX)<.08?10:0
 const chain=result>0?Math.min(10,streak*2):0
 return {extra,bull,chain,points:result+extra+bull+chain}}
 function finish(){
 const {extra,bull,chain,points}=styleScore()
 streak=result>0?streak+1:0;peak=Math.max(peak,streak)
 phase='result';total+=points;historyScores.push(points);$('#score').textContent=total
-if(total>best){best=total;$('#best').textContent=best;try{localStorage.tos3curveBest=best}catch{}}
+if(total>best){best=total;$('#best').textContent=best;try{localStorage.tosRigidBest=best}catch{}}
 const rank=points>=60?'神技':points>=35?'極':points>=15?'雅':points>0?'巧':'惜'
 const parts=[row[1]+' '+result]
 if(extra)parts.push(({6:'月鉤',15:'燕返',25:'風神'})[extra]+' +'+extra)
@@ -194,7 +184,7 @@ if(bull)parts.push('穿心 +10')
 if(chain)parts.push(streak+' 連擊 +'+chain)
 msg.className=points>=35?'gold':''
 msg.hidden=false;msg.innerHTML='<span class="seal">'+rank+'</span><b>'+(points>0?'+':'')+points+'</b> 分<div>'+parts.join(' ◆ ')+'</div><em>'+row[2]+'</em>'
-if(result<=0)msg.innerHTML+='<div>'+(Math.abs(aim)>.59?(aim>0?'偏右':'偏左'):power>1.28?'飛過蝶靶':'落點偏近')+'</div>'
+if(result===0)msg.innerHTML+='<div>'+(sim.hitX!==null?'蝶仍在枕上':sim.fan.worldCom().z>.85?'落點偏近':sim.fan.worldCom().z<-.85?'飛過蝶靶':'未碰到蝶')+'</div>'
 burst=performance.now()
 foot.textContent=n===10?'點擊查看總成績':'點擊畫面，開始下一投'}
 function next(){
@@ -203,38 +193,42 @@ phase='done';foot.textContent='點擊畫面再玩一局'
 show('十投終局','<center><b>'+total+'</b> 分<p>最長 '+peak+' 連擊　最高單投 '+Math.max(...historyScores)+' 分</p>'+historyScores.join(' · ')+'</center>','再玩一局',reset)}
 const mix=(a,b,t)=>a+(b-a)*t,clamp=x=>Math.max(0,Math.min(1,x))
 function pose(t){
-let live=phase==='drag'||phase==='ready',u=live?0:Math.max(0,(t-time)/1000),f=clamp(u/.78),v=clamp((u-.78)/.66),k=clamp((u-.8)/1.14);k=k*k*(3-2*k)
-let r=live?0:result,s=side||1,a=live?0:aim
-let near=W/H<.7
-cam.position.set(2.05*k,mix(2.6,1.82,k),mix(6,near?3.6:2.25,k))
-cam.lookAt(0,mix(.57,.32,k),.32*k);cam.updateMatrixWorld()
-let bx=0,bz=0,by=.64,tip=0,fx=a,fy=.035,fz=1.22,tilt=-pi/2
-if(r>0){
-by=.005;tip=[50,40,35,25,10].includes(r)?0:-pi/2;by+=tip?.071:0
-bx=-s*.64;bz=.44
-switch(r){
-case 50: bx=0;bz=.85;fx=0;fy=.38;fz=.85;tilt=-1.145;break
-case 40: bx=-s*.29;bz=.55;fx=0;fz=.665;tilt=-.58;break
-case 35:case 30:fx=0;fy=.66;fz=.42;break
-case 25:case 12:fx=0;fz=.665;tilt=-.58;bx=-s*.88;break
-case 8:bx=fx;bz=.92;by=.106;break
-case 5:bx=fx;bz=.92;fy=.157;break
-case 3:bx=fx-s*.91;bz=.82;break
-case 1:bx=-s*.86;break
-}}
-if(r===0)fz=live?1:power<.81?2.3:power>1.28?-.9:1.25
-bird.position.set(bx*v,mix(.64,by,v)+.18*sin(v*pi),bz*v);bird.rotation.x=v*tip
-let z=near?3.05:3.72,y=near?.69:.98
-fold.scale.setScalar(mix(near?.68:.65,1,f))
-let hit=r===-5?.38:r===0&&power>1.28?1.33:r===0?.45:.83
-fold.position.set(mix(a*f-spin*.94*f*(1-f)*(1+2.8*f),fx,v),mix(mix(y,hit,f)+.19*sin(f*pi),fy,v)+.09*sin(v*pi),mix(mix(z,r===0&&power<.81?2.4:.91,f),fz,v))
-fold.rotation.set(mix(mix(-.66,-1.52,f),tilt,v),sin(f*pi)*.12,sin(f*pi)*.25,'YXZ')
-if(!live&&f<1){
-const turn=Math.abs(spin)>=.65?Math.sign(spin)*(Math.abs(spin)>=.94?2:1)*2*pi*f:spin*3*sin(f*pi)
-// Rotate about the fan centre, keeping its centre of mass on the flight path.
-fold.translateY(.39*fold.scale.y);fold.rotateZ(turn);fold.translateY(-.39*fold.scale.y)
+const near=W/H<.72
+cam.position.set(0,2.6,near?6+Math.max(0,.55-W/H)*3:6)
+cam.lookAt(0,.57,0)
+if(!sim){
+ stand.position.set(0,.002,0);bird.position.set(0,.641,0)
+ stand.quaternion.identity();bird.quaternion.identity()
+ fold.position.set(0,near?.69:.98,near?3.05:3.72)
+ fold.scale.setScalar(near?.68:.65);fold.rotation.set(-.66,0,0)
+}else{
+ const elapsed=(t-time)/1000
+ const release=clamp(elapsed/.105)
+ if(phase==='fly'){
+   debt+=Math.min(.1,Math.max(0,(t-clock)/1000));clock=t
+   if(release<1)debt=0
+   while(debt>=sim.dt){
+     debt-=sim.dt
+     if(sim.step()){result=sim.score();row=roles.find(r=>r[0]===result);finish();break}
+   }
+ }
+ for(const [object,body] of [[fold,sim.fan],[stand,sim.stand],[bird,sim.bird]]){
+   object.position.copy(body.translation());object.quaternion.copy(body.rotation())
+ }
+ fold.scale.setScalar(mix(near?.68:.65,1,release))
+ if(release<1){
+   fold.position.lerp(new T.Vector3(0,near?.69:.98,near?3.05:3.72),1-release)
+   fold.quaternion.slerp(new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),-.66),1-release)
+ }
+ const k=clamp((sim.elapsed-.35)/.95)
+ const focus=new T.Box3().setFromPoints([fold.position,bird.position,stand.position])
+ const center=focus.getCenter(new T.Vector3()),radius=focus.getSize(new T.Vector3()).length()*.5+.85
+ const dist=Math.max(3.15,radius*2.75/Math.min(1,cam.aspect))
+ const eye=center.clone().add(new T.Vector3(.54,.57,.62).normalize().multiplyScalar(dist))
+ cam.position.lerp(eye,k*k*(3-2*k))
+ cam.lookAt(new T.Vector3(0,.57,0).lerp(center,k*k*(3-2*k)))
 }
-if(u>1.93&&phase==='fly')finish()
+cam.updateMatrixWorld()
 }
 function render(t){
 pose(t);c.clearRect(0,0,W,H)
@@ -243,7 +237,7 @@ let x=start.clientX,y=start.clientY
 c.strokeStyle='#fff3ac';c.lineWidth=2;c.beginPath();c.arc(x,y,13+2*sin(t/100),0,2*pi);c.stroke();oval(x,y,4,4,'white')
 }
 if(phase==='fly'&&Math.abs(spin)>.25){
-if(t-time<780){
+if(sim.flying){
 let p=fold.localToWorld(new T.Vector3(0,.39,0)).project(cam)
 trace.push([X*(1+p.x),Y*(1-p.y),t])}
 trace=trace.filter(p=>t-p[2]<380)
@@ -261,5 +255,7 @@ flower(X+r*cos(a),H*.49+r*sin(a)+q*q*135,.24+i%4*.12,i%2?'#ffdc73':'#fff3e2')}
 c.restore()}
 renderer.render(scene,cam);requestAnimationFrame(render)}
 onresize=resize;resize();requestAnimationFrame(render)
+foot.textContent='正在準備物理引擎…'
+RAPIER.init().then(()=>{loaded=true;foot.textContent=hint}).catch(()=>{foot.textContent='無法載入物理引擎，請重新整理'})
 
 
