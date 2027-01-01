@@ -37,7 +37,7 @@ class Flight {
     fan.applyImpulseAtPoint(push.clone().multiplyScalar(.72),center.clone().lerp(point,.7),true)
     fan.applyImpulse(impulse.addScaledVector(push,-.72),true)
     this.elapsed=this.quiet=this.turn=this.bend=0
-    this.firstX=fan.linvel().x
+    this.flipped=false;this.firstX=fan.linvel().x
     this.hitX=null;this.hitStand=false;this.flying=true
   }
   touching(a,b){
@@ -62,6 +62,16 @@ class Flight {
       acc.addScaledVector(normal,-.37*air*vel.length())
       acc.addScaledVector(new V().crossVectors(vel,normal),.064*spin)
       f.applyImpulse(acc.multiplyScalar(dt*f.mass()),true)
+      // Fast flow under the leading edge moves the pressure centre ahead of the mass centre.
+      const forward=new V(0,1,0).applyQuaternion(f.rotation())
+      const flow=Math.max(0,vel.dot(forward))
+      const excess=Math.max(0,flow*flow-7.85*7.85)
+      if(excess>0&&normal.y>0){
+        const lift=normal.clone().multiplyScalar(.78*excess*normal.y*dt*f.mass())
+        const rim=new V().copy(f.worldCom()).addScaledVector(forward,.29)
+        f.applyImpulseAtPoint(lift,rim,true)
+      }
+      if(normal.y<-.55)this.flipped=true
       this.turn+=Math.abs(spin)*dt/(2*Math.PI)
       this.bend=Math.max(this.bend,Math.abs(f.worldCom().x-this.firstX*this.elapsed))
     }
@@ -69,6 +79,18 @@ class Flight {
     if(this.touching(f,s))this.hitStand=true
     if(this.hitX===null&&this.touching(f,b))this.hitX=f.worldCom().x-b.worldCom().x
     if(this.flying&&(this.hitStand||this.hitX!==null||this.touching(f,this.floor)))this.flying=false
+    // Dissipate residual rocking at the supports, without snapping to a pose.
+    if(!this.flying){
+      this.contactTime??=this.elapsed
+      const age=this.elapsed-this.contactTime
+      if(age>.85){
+        const loss=Math.min(14,(age-.85)*7)
+        for(const o of [f,b,s]){
+          o.setAngularDamping(.85+loss)
+          o.setLinearDamping(.12+loss*.32)
+        }
+      }
+    }
     const slow=[f,b,s].every(o=>o.isSleeping()||(new V().copy(o.linvel()).length()<.065&&new V().copy(o.angvel()).length()<.36))
     this.quiet=slow?this.quiet+dt:0
     // Small residual solver impulses need not delay a stationary arrangement.
@@ -77,7 +99,7 @@ class Flight {
       this.rest=bodies.map(o=>({pos:new V().copy(o.translation()),rot:new THREE.Quaternion().copy(o.rotation())}))
       this.restSince=this.elapsed
     }
-    return this.quiet>.28||this.elapsed-this.restSince>.42
+    return this.elapsed>=6||this.quiet>.28||this.elapsed-this.restSince>.42
   }
   score(){
     const {fan:f,bird:b,stand:s,floor:g}=this

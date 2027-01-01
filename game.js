@@ -112,7 +112,7 @@ const roles=[
 [1,'散落','蝶與扇分開倒地'],
 [0,'空扇','未擊落蝶'],
 [-5,'撞枕','低投撞中木枕，蝶未落']]
-$('#help').onclick=()=>show('銘定表','<p>遊戲區任意處上滑即可投出，短滑後放開也可以。速度只影響力道。從扇外或扇面中央起手可直投，握右角往左上滑，握左角往右上滑。握點越靠外，旋轉越強。扇子碰撞後停穩才判定落位。</p><p><strong>技巧加分（自訂）</strong><br>彎曲飛行並擊落蝶，旋轉達 0.3 圈「月鉤」+6，0.65 圈「燕返」+15，1 圈「風神」+25，取最高一項。迴旋正中另加 10 分。連續擊落從第二投起逐次加 2 分，最多加 10 分。</p><p>選編自<a target="_blank" href="https://tosenkyo.com/meitei/">日本投扇興連盟</a>，部分名稱與落位已簡化。木台稱為「枕」。</p>'+roles.map(([v,k,h])=>'<article><strong>'+v+'</strong><span>'+k+'</span>'+h+'</article>').join(''),'返回')
+$('#help').onclick=()=>show('銘定表','<p>遊戲區任意處上滑即可投出，短滑後放開也可以。速度只影響力道。從扇外或扇面中央起手可直投，握右角往左上滑，握左角往右上滑。握點越靠外，旋轉越強。出手過快，扇緣可能被氣流抬起，甚至在空中翻覆。扇子碰撞後停穩才判定落位。</p><p><strong>技巧加分（自訂）</strong><br>彎曲飛行並擊落蝶，旋轉達 0.3 圈「月鉤」+6，0.65 圈「燕返」+15，1 圈「風神」+25，取最高一項。迴旋正中另加 10 分。連續擊落從第二投起逐次加 2 分，最多加 10 分。</p><p>選編自<a target="_blank" href="https://tosenkyo.com/meitei/">日本投扇興連盟</a>，部分名稱與落位已簡化。木台稱為「枕」。</p>'+roles.map(([v,k,h])=>'<article><strong>'+v+'</strong><span>'+k+'</span>'+h+'</article>').join(''),'返回')
 function resize(){
 W=innerWidth;H=innerHeight;X=W/2;Y=H*.46;S=Math.min(H/800,W/360);F=H*.85
 let d=Math.min(devicePixelRatio,2)
@@ -157,7 +157,7 @@ const slope=(e.clientX-start.clientX)/rise
 // Measure movement only. A single batched event has no reliable velocity.
 const delta=e.timeStamp-motion.timeStamp
 const distance=motion.clientY-e.clientY
-const speed=delta>0&&distance>3*scale?distance/(delta*scale):Math.max(.48,Math.min(1.85,rise/(scale*Math.max(12,e.timeStamp-start.timeStamp))))
+const speed=delta>0&&distance>3*scale?distance/(delta*scale):Math.max(.48,Math.min(4,rise/(scale*Math.max(12,e.timeStamp-start.timeStamp))))
 sim=new Flight(speed,slope,grip*.675,gripY)
 trace=[];spin=sim.fan.angvel().y/9;result=null
 clock=time=performance.now();debt=0
@@ -184,7 +184,8 @@ if(bull)parts.push('穿心 +10')
 if(chain)parts.push(streak+' 連擊 +'+chain)
 msg.className=points>=35?'gold':''
 msg.hidden=false;msg.innerHTML='<span class="seal">'+rank+'</span><b>'+(points>0?'+':'')+points+'</b> 分<div>'+parts.join(' ◆ ')+'</div><em>'+row[2]+'</em>'
-if(result===0)msg.innerHTML+='<div>'+(sim.hitX!==null?'蝶仍在枕上':sim.fan.worldCom().z>.85?'落點偏近':sim.fan.worldCom().z<-.85?'飛過蝶靶':'未碰到蝶')+'</div>'
+if(sim.flipped)msg.innerHTML+='<div>空中翻覆　·　試著放輕力道</div>'
+else if(result===0)msg.innerHTML+='<div>'+(sim.hitX!==null?'蝶仍在枕上':sim.fan.worldCom().z>.85?'落點偏近':sim.fan.worldCom().z<-.85?'飛過蝶靶':'未碰到蝶')+'</div>'
 burst=performance.now()
 foot.textContent=n===10?'點擊查看總成績':'點擊畫面，開始下一投'}
 function next(){
@@ -209,6 +210,8 @@ if(!sim){
    if(release<1)debt=0
    while(debt>=sim.dt){
      debt-=sim.dt
+     if(sim.flipped&&sim.flying&&!sim.notified){sim.notified=true;foot.textContent='氣流抬升　·　扇面翻覆'}
+     else if(!sim.flying&&!sim.landed){sim.landed=true;foot.textContent='等待落定…'}
      if(sim.step()){result=sim.score();row=roles.find(r=>r[0]===result);finish();break}
    }
  }
@@ -257,5 +260,6 @@ renderer.render(scene,cam);requestAnimationFrame(render)}
 onresize=resize;resize();requestAnimationFrame(render)
 foot.textContent='正在準備物理引擎…'
 RAPIER.init().then(()=>{loaded=true;foot.textContent=hint}).catch(()=>{foot.textContent='無法載入物理引擎，請重新整理'})
+
 
 
